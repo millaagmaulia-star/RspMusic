@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -45,7 +46,6 @@ fun RSPmusicApp() {
             .fillMaxSize()
             .background(Color(0xFF09090B))
     ) {
-        // Konten Utama
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -95,7 +95,6 @@ fun RSPmusicApp() {
             }
         }
 
-        // Efek Lampu Neon Flex di sekeliling tepi layar
         if (isNeonOn) {
             NeonFlexBorder()
         }
@@ -120,7 +119,6 @@ fun NeonFlexBorder() {
         val inset = strokeWidth / 2
         val cornerRadius = 28.dp.toPx()
 
-        // Lapisan cahaya pendar (Glow)
         drawIntoCanvas { canvas ->
             val paint = Paint().asFrameworkPaint().apply {
                 isAntiAlias = true
@@ -140,7 +138,6 @@ fun NeonFlexBorder() {
             )
         }
 
-        // Garis inti neon merah terang
         drawRoundRect(
             color = Color(0xFFFF5252),
             topLeft = Offset(inset, inset),
