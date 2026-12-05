@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
@@ -79,6 +80,9 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
                     onPlaybackStateChanged(playing && !isAudioOnly)
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    Toast.makeText(context, "Player Error: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
                 }
             })
         }
