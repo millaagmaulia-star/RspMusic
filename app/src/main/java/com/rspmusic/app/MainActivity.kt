@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
@@ -101,9 +100,7 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
             try {
                 val streams = YouTubeHelper.getStreams(video.url)
                 currentVideo = video; currentStream = streams; isAudioOnly = audioMode; isPlayerExpanded = true
-                val url = if (audioMode) streams.audioUrl else streams.videoUrl
-                if (url != null) { exoPlayer.setMediaItem(MediaItem.fromUri(url)); exoPlayer.prepare(); exoPlayer.play() }
-                else Toast.makeText(context, "Stream tidak tersedia", Toast.LENGTH_SHORT).show()
+                loadStreamIntoPlayer(exoPlayer, streams, audioMode)
             } catch (e: Exception) { Toast.makeText(context, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
             finally { isLoading = false }
         }
