@@ -19,7 +19,8 @@ data class VideoItem(
     val title: String,
     val uploader: String,
     val thumbnailUrl: String,
-    val duration: Long
+    val duration: Long,
+    val viewCount: Long = 0L
 )
 
 data class StreamResult(
@@ -35,95 +36,64 @@ class OkHttpDownloader : Downloader() {
         .build()
 
     override fun execute(request: Request): Response {
-        val httpMethod = request.httpMethod()
-        val url = request.url()
-        val headers = request.headers()
-        val dataToSend = request.dataToSend()
+        val builder = okhttp3.Request.Builder().url(request.url())
+        request.headers().forEach { (k, vals) -> vals.forEach { v -> builder.addHeader(k, v) } }
+        builder.addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+        if (request.httpMethod() == "POST") builder.post((request.dataToSend() ?: ByteArray(0)).toRequestBody(null)) else builder.get()
 
-        val requestBuilder = okhttp3.Request.Builder().url(url)
-        headers.forEach { (key, values) ->
-            values.forEach { value -> requestBuilder.addHeader(key, value) }
-        }
-        requestBuilder.addHeader(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        )
-
-        if (httpMethod == "POST") {
-            val body = (dataToSend ?: ByteArray(0)).toRequestBody(null)
-            requestBuilder.post(body)
-        } else {
-            requestBuilder.get()
-        }
-
-        val response = client.newCall(requestBuilder.build()).execute()
-        val responseBody = response.body?.string() ?: ""
-        val responseHeaders = mutableMapOf<String, List<String>>()
-        response.headers.names().forEach { name ->
-            responseHeaders[name] = response.headers.values(name)
-        }
-
-        return Response(
-            response.code,
-            response.message,
-            responseHeaders,
-            responseBody,
-            response.request.url.toString()
-        )
+        val res = client.newCall(builder.build()).execute()
+        val resHeaders = mutableMapOf<String, List<String>>()
+        res.headers.names().forEach { name -> resHeaders[name] = res.headers.values(name) }
+        return Response(res.code, res.message, resHeaders, res.body?.string() ?: "", res.request.url.toString())
     }
 }
 
 object YouTubeHelper {
     private var initialized = false
-
     fun init() {
-        if (!initialized) {
-            NewPipe.init(OkHttpDownloader())
-            initialized = true
-        }
+        if (!initialized) { NewPipe.init(OkHttpDownloader()); initialized = true }
     }
 
     suspend fun search(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
         init()
-        val youtube = ServiceList.YouTube
-        val extractor = youtube.getSearchExtractor(query)
+        val extractor = ServiceList.YouTube.getSearchExtractor(query)
         extractor.fetchPage()
-        extractor.initialPage.items
-            .filterIsInstance<StreamInfoItem>()
-            .map { item ->
-                VideoItem(
-                    url = item.url,
-                    title = item.name ?: "Tanpa Judul",
-                    uploader = item.uploaderName ?: "YouTube",
-                    thumbnailUrl = item.thumbnails.maxByOrNull { it.width }?.url ?: "",
-                    duration = item.duration
-                )
+        val allItems = mutableListOf<StreamInfoItem>()
+        allItems.addAll(extractor.initialPage.items.filterIsInstance<StreamInfoItem>())
+
+        // Ambil halaman ke-2 agar hasil pencarian jauh lebih banyak (30-40 video)
+        try {
+            val nextPage = extractor.initialPage.nextPage
+            if (nextPage != null) {
+                val page2 = extractor.getPage(nextPage)
+                allItems.addAll(page2.items.filterIsInstance<StreamInfoItem>())
             }
+        } catch (e: Exception) { }
+
+        allItems.distinctBy { it.url }.map { item ->
+            VideoItem(
+                url = item.url,
+                title = item.name ?: "Tanpa Judul",
+                uploader = item.uploaderName ?: "YouTube",
+                thumbnailUrl = item.thumbnails.maxByOrNull { it.width }?.url ?: "",
+                duration = item.duration,
+                viewCount = item.viewCount
+            )
+        }
     }
 
     suspend fun getStreams(videoUrl: String): StreamResult = withContext(Dispatchers.IO) {
         init()
         val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
-
-        // 1. Prioritaskan stream MP4 standar (H.264) yang pasti didukung hardware decoder HP
-        val muxedMp4 = info.videoStreams
-            .filter { it.format == MediaFormat.MPEG_4 }
+        val muxedMp4 = info.videoStreams.filter { it.format == MediaFormat.MPEG_4 }
             .maxByOrNull { it.resolution?.replace("p", "")?.toIntOrNull() ?: 0 }?.content
             ?: info.videoStreams.firstOrNull()?.content
-
-        // 2. Cadangan video-only MP4 maksimal 720p (menghindari codec AV1 1080p60/4K penyebab DECODER_INIT_FAILED)
-        val safeVideoOnly = info.videoOnlyStreams
-            .filter {
-                val res = it.resolution?.replace("p", "")?.replace("60", "")?.toIntOrNull() ?: 9999
-                it.format == MediaFormat.MPEG_4 && res <= 720
-            }
-            .maxByOrNull { it.resolution?.replace("p", "")?.replace("60", "")?.toIntOrNull() ?: 0 }?.content
-
-        // 3. Audio M4A terbaik untuk mode Audio-Only
-        val bestAudio = info.audioStreams
-            .filter { it.format == MediaFormat.M4A }
-            .maxByOrNull { it.averageBitrate }?.content
-            ?: info.audioStreams.maxByOrNull { it.averageBitrate }?.content
+        val safeVideoOnly = info.videoOnlyStreams.filter {
+            val res = it.resolution?.replace("p", "")?.replace("60", "")?.toIntOrNull() ?: 9999
+            it.format == MediaFormat.MPEG_4 && res <= 720
+        }.maxByOrNull { it.resolution?.replace("p", "")?.replace("60", "")?.toIntOrNull() ?: 0 }?.content
+        val bestAudio = info.audioStreams.filter { it.format == MediaFormat.M4A }
+            .maxByOrNull { it.averageBitrate }?.content ?: info.audioStreams.maxByOrNull { it.averageBitrate }?.content
 
         StreamResult(
             videoOnlyUrl = if (muxedMp4 != null) null else safeVideoOnly,
