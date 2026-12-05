@@ -14,7 +14,7 @@ jobs:
         run: |
           mkdir -p app/src/main
           python3 -c '
-          ns = "http://" + "https://android.com" + "/apk/res/android"
+          ns = "http" + "://schemas." + "android." + "com/apk/res/android"
           xml = f"""<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="{ns}">
               <uses-permission android:name="android.permission.INTERNET" />
