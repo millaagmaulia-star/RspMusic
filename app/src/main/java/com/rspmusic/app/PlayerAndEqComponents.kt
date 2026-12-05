@@ -29,24 +29,17 @@ import kotlinx.coroutines.delay
 @OptIn(UnstableApi::class)
 fun loadStreamIntoPlayer(exoPlayer: ExoPlayer, stream: StreamResult, audioOnly: Boolean, seekPos: Long = 0L) {
     val factory = DefaultHttpDataSource.Factory().setUserAgent("com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip").setAllowCrossProtocolRedirects(true)
-    if (audioOnly) {
-        val url = stream.audioUrl ?: stream.fallbackMuxedUrl ?: return
-        exoPlayer.setMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(url)))
+    val source = if (audioOnly) {
+        ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.audioUrl ?: stream.fallbackMuxedUrl ?: return))
     } else if (stream.videoOnlyUrl != null && stream.audioUrl != null) {
-        exoPlayer.setMediaSource(MergingMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.videoOnlyUrl)), ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.audioUrl))))
+        MergingMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.videoOnlyUrl)), ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.audioUrl)))
     } else {
-        val url = stream.fallbackMuxedUrl ?: stream.audioUrl ?: return
-        exoPlayer.setMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(url)))
+        ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.fallbackMuxedUrl ?: stream.audioUrl ?: return))
     }
-    if (seekPos > 0L) exoPlayer.seekTo(seekPos)
-    exoPlayer.prepare(); exoPlayer.playWhenReady = true; exoPlayer.play()
+    exoPlayer.setMediaSource(source); if (seekPos > 0L) exoPlayer.seekTo(seekPos); exoPlayer.prepare(); exoPlayer.playWhenReady = true; exoPlayer.play()
 }
 
-fun formatTime(ms: Long): String {
-    if (ms <= 0L) return "0:00"
-    val s = ms / 1000
-    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
-}
+fun formatTime(ms: Long): String = if (ms <= 0L) "0:00" else "${(ms / 1000) / 60}:${((ms / 1000) % 60).toString().padStart(2, '0')}"
 
 @Composable
 fun VerticalEqSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
@@ -75,7 +68,7 @@ fun ExpandedPlayerOverlay(
 
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF09090B)).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onMinimize) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+            IconButton(onClick = onMinimize) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
             Spacer(Modifier.weight(1f))
             Row(modifier = Modifier.clip(CircleShape).background(Color(0xFF1C1C1E)).padding(3.dp)) {
                 Box(modifier = Modifier.clip(CircleShape).background(if (!isAudioOnly) Color(0xFFFF1744) else Color.Transparent).clickable { if (isAudioOnly && stream != null) { onToggleAudioMode(false); loadStreamIntoPlayer(exoPlayer, stream, false, exoPlayer.currentPosition) } }.padding(horizontal = 18.dp, vertical = 7.dp)) { Text("Video", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
@@ -94,11 +87,11 @@ fun ExpandedPlayerOverlay(
         Slider(value = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f), onValueChange = { exoPlayer.seekTo((it * dur).toLong()) }, colors = SliderDefaults.colors(thumbColor = Color(0xFFFF1744), activeTrackColor = Color(0xFFFF1744), inactiveTrackColor = Color(0xFF27272A)), modifier = Modifier.fillMaxWidth().height(24.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(formatTime(pos), color = Color.Gray, fontSize = 11.sp); Text("-${formatTime((dur - pos).coerceAtLeast(0L))}", color = Color.Gray, fontSize = 11.sp) }
         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onToggleShuffle) { Icon(Icons.Default.Shuffle, contentDescription = null, tint = if (isShuffle) Color(0xFFFF1744) else Color.Gray) }
-            IconButton(onClick = onPrev) { Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp)) }
-            Box(modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFFFF1744)).clickable { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }, contentAlignment = Alignment.Center) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) }
-            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp)) }
-            IconButton(onClick = onToggleRepeat) { Icon(if (isRepeatOne) Icons.Default.RepeatOne else Icons.Default.Repeat, contentDescription = null, tint = if (isRepeatOne) Color(0xFFFF1744) else Color.Gray) }
+            IconButton(onClick = onToggleShuffle) { Icon(Icons.Default.Shuffle, null, tint = if (isShuffle) Color(0xFFFF1744) else Color.Gray) }
+            IconButton(onClick = onPrev) { Icon(Icons.Default.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(34.dp)) }
+            Box(modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFFFF1744)).clickable { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }, contentAlignment = Alignment.Center) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
+            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(34.dp)) }
+            IconButton(onClick = onToggleRepeat) { Icon(if (isRepeatOne) Icons.Default.RepeatOne else Icons.Default.Repeat, null, tint = if (isRepeatOne) Color(0xFFFF1744) else Color.Gray) }
         }
         val freqs = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
         Column(modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF141417)).padding(10.dp)) {
@@ -113,3 +106,4 @@ fun ExpandedPlayerOverlay(
 
 @Composable
 fun MiniPlayerBar(video: VideoItem, isPlaying: Boolean, onExpand: () -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().background(Color(0xFF18181B)).clickable { onExpand() }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
