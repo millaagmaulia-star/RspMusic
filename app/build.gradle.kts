@@ -11,8 +11,8 @@ android {
         applicationId = "com.rspmusic.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
     }
 
     buildTypes {
@@ -63,17 +63,15 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Media3 ExoPlayer (Pemutar Video & Audio)
     implementation("androidx.media3:media3-exoplayer:1.4.0")
     implementation("androidx.media3:media3-ui:1.4.0")
 
-    // NewPipeExtractor & OkHttp (Pencari & Pengambil Stream YouTube)
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.0") {
+    // NewPipeExtractor versi terbaru v0.27.1 agar stream YouTube bisa diputar
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") {
         exclude(group = "org.mozilla", module = "rhino")
     }
     implementation("org.mozilla:rhino:1.7.15")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Coil (Menampilkan Thumbnail Video YouTube)
     implementation("io.coil-kt:coil-compose:2.7.0")
 }
