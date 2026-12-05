@@ -1,8 +1,6 @@
 package com.rspmusic.app
 
 import android.app.PictureInPictureParams
-import android.content.Context
-import android.graphics.BlurMaskFilter
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.os.Build
@@ -11,9 +9,6 @@ import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.annotation.OptIn
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,21 +18,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -49,12 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -63,25 +49,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            RSPmusicMainScreen(
-                onPlaybackStateChanged = { active -> isVideoActive = active }
-            )
-        }
+        setContent { RSPmusicMainScreen { active -> isVideoActive = active } }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (isVideoActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .build()
-            enterPictureInPictureMode(params)
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
         }
     }
 }
 
-@OptIn(UnstableApi::class)
 @Composable
 fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
     val context = LocalContext.current
@@ -120,20 +98,15 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
         val sessionId = exoPlayer.audioSessionId
         if (sessionId != 0) {
             try {
-                equalizer?.release()
-                bassBoost?.release()
+                equalizer?.release(); bassBoost?.release()
                 equalizer = Equalizer(0, sessionId).apply { enabled = true }
                 bassBoost = BassBoost(0, sessionId).apply { enabled = true }
-            } catch (_: Exception) { }
+            } catch (e: Exception) { }
         }
     }
 
     DisposableEffect(Unit) {
-        onDispose {
-            equalizer?.release()
-            bassBoost?.release()
-            exoPlayer.release()
-        }
+        onDispose { equalizer?.release(); bassBoost?.release(); exoPlayer.release() }
     }
 
     fun playSelectedVideo(video: VideoItem, audioMode: Boolean) {
@@ -141,84 +114,39 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
             isLoading = true
             try {
                 val streams = YouTubeHelper.getStreams(video.url)
-                currentVideo = video
-                currentStream = streams
-                isAudioOnly = audioMode
-                isPlayerExpanded = true
-
+                currentVideo = video; currentStream = streams; isAudioOnly = audioMode; isPlayerExpanded = true
                 val targetUrl = if (audioMode) streams.audioUrl else streams.videoUrl
                 if (targetUrl != null) {
                     exoPlayer.setMediaItem(MediaItem.fromUri(targetUrl))
-                    exoPlayer.prepare()
-                    exoPlayer.play()
-                } else {
-                    Toast.makeText(context, "Stream tidak tersedia", Toast.LENGTH_SHORT).show()
-                }
+                    exoPlayer.prepare(); exoPlayer.play()
+                } else Toast.makeText(context, "Stream tidak tersedia", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(context, "Gagal memuat: ${e.message}", Toast.LENGTH_SHORT).show()
-            } finally {
-                isLoading = false
-            }
+            } finally { isLoading = false }
         }
     }
 
     LaunchedEffect(Unit) {
         isLoading = true
-        try {
-            videoList = YouTubeHelper.search("Lagu Indonesia Hits 2026")
-        } catch (_: Exception) { }
+        try { videoList = YouTubeHelper.search("Lagu Indonesia Hits") } catch (e: Exception) { }
         isLoading = false
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF09090B))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF09090B))) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color(0xFFFF1744), fontWeight = FontWeight.ExtraBold)) {
-                            append("RSP")
-                        }
-                        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Light)) {
-                            append("music")
-                        }
+                        withStyle(SpanStyle(color = Color(0xFFFF1744), fontWeight = FontWeight.ExtraBold)) { append("RSP") }
+                        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Light)) { append("music") }
                     },
                     fontSize = 24.sp
                 )
-
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { showEqDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Equalizer,
-                            contentDescription = "Equalizer & Subwoofer",
-                            tint = Color(0xFFFF1744)
-                        )
-                    }
+                    IconButton(onClick = { showEqDialog = true }) { Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = Color(0xFFFF1744)) }
                     Text("Neon", color = Color.Gray, fontSize = 12.sp)
                     Spacer(Modifier.width(4.dp))
-                    Switch(
-                        checked = isNeonOn,
-                        onCheckedChange = { isNeonOn = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFFFF1744)
-                        )
-                    )
+                    Switch(checked = isNeonOn, onCheckedChange = { isNeonOn = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFFFF1744)))
                 }
             }
 
@@ -228,25 +156,43 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Cari lagu atau video YouTube...", color = Color.Gray) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFFF1744)) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = null, tint = Color.Gray)
-                        }
-                    }
-                },
+                trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Clear, contentDescription = null, tint = Color.Gray) } },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFFFF1744),
-                    unfocusedBorderColor = Color(0xFF27272A),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedContainerColor = Color(0xFF141417),
-                    unfocusedContainerColor = Color(0xFF141417)
-                ),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFFFF1744), unfocusedBorderColor = Color(0xFF27272A), focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedContainerColor = Color(0xFF141417), unfocusedContainerColor = Color(0xFF141417)),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     focusManager.clearFocus()
                     if (searchQuery.isNotBlank()) {
                         scope.launch {
+                            isLoading = true
+                            try { videoList = YouTubeHelper.search(searchQuery) } catch (e: Exception) { }
+                            isLoading = false
+                        }
+                    }
+                })
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Color(0xFFFF1744), trackColor = Color(0xFF27272A))
+
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+                items(videoList) { video ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF141417)).clickable { playSelectedVideo(video, isAudioOnly) }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(model = video.thumbnailUrl, contentDescription = null, modifier = Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black), contentScale = ContentScale.Crop)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = video.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = video.uploader, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        val activeVideo = currentVideo
+        if (activeVideo != null && isPlayerExpanded) {
