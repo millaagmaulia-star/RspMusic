@@ -10,80 +10,113 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate TexturePlayerView, Icon & Manifest
+      - name: Clean & Write App Files
         run: |
+          rm -f app/src/main/java/com/rspmusic/app/PlayerOverlay.kt
+          rm -f app/src/main/java/com/rspmusic/app/HomeFeedScreen.kt
+          mkdir -p app/src/main/java/com/rspmusic/app
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/layout
-          python3 -c '
-          ns = "http" + "://schemas." + "android." + "com/apk/res/android"
-          app_ns = "http" + "://schemas." + "android." + "com/apk/res-auto"
 
-          player_xml = f"""<?xml version="1.0" encoding="utf-8"?>
-          <androidx.media3.ui.PlayerView xmlns:android="{ns}"
-              xmlns:app="{app_ns}"
-              android:id="@+id/player_view"
-              android:layout_width="match_parent"
-              android:layout_height="match_parent"
-              app:surface_type="texture_view" />"""
-          with open("app/src/main/res/layout/texture_player_view.xml", "w") as f:
-              f.write(player_xml)
+          cat << 'EOF' > app/src/main/java/com/rspmusic/app/PlayerAndEqComponents.kt
+          package com.rspmusic.app
 
-          icon_xml = f"""<?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="{ns}"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path android:fillColor="#09090B" android:pathData="M0,0h108v108h-108z"/>
-              <path android:strokeColor="#FF1744" android:strokeWidth="4" android:fillColor="#00000000"
-                  android:pathData="M22,10 L86,10 A12,12 0 0 1 98,22 L98,86 A12,12 0 0 1 86,98 L22,98 A12,12 0 0 1 10,86 L10,22 A12,12 0 0 1 22,10 Z"/>
-              <path android:fillColor="#FF1744" android:pathData="M43,34 L43,74 L75,54 Z"/>
-          </vector>"""
-          with open("app/src/main/res/drawable/ic_rsp_logo.xml", "w") as f:
-              f.write(icon_xml)
+          import android.view.LayoutInflater
+          import androidx.annotation.OptIn
+          import androidx.compose.foundation.*
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.shape.*
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.*
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.*
+          import androidx.compose.ui.layout.*
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.*
+          import androidx.compose.ui.viewinterop.AndroidView
+          import androidx.media3.common.MediaItem
+          import androidx.media3.common.util.UnstableApi
+          import androidx.media3.datasource.DefaultHttpDataSource
+          import androidx.media3.exoplayer.ExoPlayer
+          import androidx.media3.exoplayer.source.*
+          import androidx.media3.ui.*
+          import coil.compose.AsyncImage
+          import kotlinx.coroutines.delay
 
-          manifest_xml = f"""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="{ns}">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <application
-                  android:allowBackup="true"
-                  android:icon="@drawable/ic_rsp_logo"
-                  android:roundIcon="@drawable/ic_rsp_logo"
-                  android:label="RSPmusic"
-                  android:supportsRtl="true"
-                  android:theme="@android:style/Theme.Material.NoActionBar">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:supportsPictureInPicture="true"
-                      android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>"""
-          with open("app/src/main/AndroidManifest.xml", "w") as f:
-              f.write(manifest_xml)
-          '
+          @OptIn(UnstableApi::class)
+          fun loadStreamIntoPlayer(exoPlayer: ExoPlayer, stream: StreamResult, audioOnly: Boolean, seekPos: Long = 0L) {
+              val factory = DefaultHttpDataSource.Factory().setUserAgent("com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip").setAllowCrossProtocolRedirects(true)
+              val source = if (audioOnly) {
+                  ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.audioUrl ?: stream.fallbackMuxedUrl ?: return))
+              } else if (stream.videoOnlyUrl != null && stream.audioUrl != null) {
+                  MergingMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.videoOnlyUrl)), ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.audioUrl)))
+              } else {
+                  ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(stream.fallbackMuxedUrl ?: stream.audioUrl ?: return))
+              }
+              exoPlayer.setMediaSource(source); if (seekPos > 0L) exoPlayer.seekTo(seekPos); exoPlayer.prepare(); exoPlayer.playWhenReady = true; exoPlayer.play()
+          }
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
+          fun formatTime(ms: Long): String = if (ms <= 0L) "0:00" else "${(ms / 1000) / 60}:${((ms / 1000) % 60).toString().padStart(2, '0')}"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+          @Composable
+          fun VerticalEqSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+              Slider(
+                  value = value, onValueChange = onChange, valueRange = range,
+                  colors = SliderDefaults.colors(thumbColor = Color(0xFFFF1744), activeTrackColor = Color(0xFFFF1744), inactiveTrackColor = Color(0xFF27272A)),
+                  modifier = modifier.graphicsLayer { rotationZ = 270f; transformOrigin = TransformOrigin(0f, 0f) }.layout { m, c ->
+                      val p = m.measure(Constraints(minWidth = c.minHeight, maxWidth = c.maxHeight, minHeight = c.minWidth, maxHeight = c.maxWidth))
+                      layout(p.height, p.width) { p.place(-p.width, 0) }
+                  }
+              )
+          }
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+          @Composable
+          fun MiniPlayerBar(video: VideoItem, isPlaying: Boolean, onExpand: () -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit) {
+              Row(modifier = Modifier.fillMaxWidth().background(Color(0xFF18181B)).clickable { onExpand() }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                  AsyncImage(model = video.thumbnailUrl, contentDescription = null, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
+                  Spacer(Modifier.width(10.dp))
+                  Column(modifier = Modifier.weight(1f)) { Text(video.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(video.uploader, color = Color.Gray, fontSize = 11.sp, maxLines = 1) }
+                  IconButton(onClick = onTogglePlay) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
+                  IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = Color.White) }
+              }
+          }
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: RSPmusic-v5-texture
-          path: app/build/outputs/apk/debug/*.apk
+          @OptIn(UnstableApi::class)
+          @Composable
+          fun ExpandedPlayerOverlay(
+              video: VideoItem, stream: StreamResult?, exoPlayer: ExoPlayer, isAudioOnly: Boolean, isPlaying: Boolean,
+              isShuffle: Boolean, isRepeatOne: Boolean, bandLevels: List<Float>, bassStrength: Float,
+              onToggleAudioMode: (Boolean) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit,
+              onPrev: () -> Unit, onNext: () -> Unit, onUpdateBand: (Int, Float) -> Unit, onUpdateBass: (Float) -> Unit,
+              onSavePreset: () -> Unit, onMinimize: () -> Unit
+          ) {
+              var pos by remember { mutableLongStateOf(0L) }
+              var dur by remember { mutableLongStateOf(1L) }
+              LaunchedEffect(isPlaying, video) { while (true) { pos = exoPlayer.currentPosition.coerceAtLeast(0L); dur = exoPlayer.duration.coerceAtLeast(1L); delay(500) } }
+
+              Column(modifier = Modifier.fillMaxSize().background(Color(0xFF09090B)).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                      IconButton(onClick = onMinimize) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                      Spacer(Modifier.weight(1f))
+                      Row(modifier = Modifier.clip(CircleShape).background(Color(0xFF1C1C1E)).padding(3.dp)) {
+                          Box(modifier = Modifier.clip(CircleShape).background(if (!isAudioOnly) Color(0xFFFF1744) else Color.Transparent).clickable { if (isAudioOnly && stream != null) { onToggleAudioMode(false); loadStreamIntoPlayer(exoPlayer, stream, false, exoPlayer.currentPosition) } }.padding(horizontal = 18.dp, vertical = 7.dp)) { Text("Video", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                          Box(modifier = Modifier.clip(CircleShape).background(if (isAudioOnly) Color(0xFFFF1744) else Color.Transparent).clickable { if (!isAudioOnly && stream != null) { onToggleAudioMode(true); loadStreamIntoPlayer(exoPlayer, stream, true, exoPlayer.currentPosition) } }.padding(horizontal = 18.dp, vertical = 7.dp)) { Text("Audio Only", color = if (isAudioOnly) Color.White else Color.Gray, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                      }
+                      Spacer(Modifier.weight(1f)); Spacer(Modifier.width(48.dp))
+                  }
+                  Spacer(Modifier.height(10.dp))
+                  Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
+                      if (!isAudioOnly) AndroidView(factory = { ctx -> (LayoutInflater.from(ctx).inflate(R.layout.texture_player_view, null) as PlayerView).apply { player = exoPlayer; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; useController = false; keepScreenOn = true } }, update = { it.player = exoPlayer }, modifier = Modifier.fillMaxSize())
+                      else { AsyncImage(model = video.thumbnailUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Surface(color = Color.Black.copy(alpha = 0.75f), shape = RoundedCornerShape(8.dp)) { Text("MODE AUDIO ONLY AKTIF", color = Color(0xFFFF1744), fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(10.dp)) } }
+                  }
+                  Spacer(Modifier.height(12.dp))
+                  Text(video.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  Text(video.uploader, color = Color.Gray, fontSize = 13.sp, maxLines = 1)
+                  Slider(value = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f), onValueChange = { exoPlayer.seekTo((it * dur).toLong()) }, colors = SliderDefaults.colors(thumbColor = Color(0xFFFF1744), activeTrackColor = Color(0xFFFF1744), inactiveTrackColor = Color(0xFF27272A)), modifier = Modifier.fillMaxWidth().height(24.dp))
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(formatTime(pos), color = Color.Gray, fontSize = 11.sp); Text("-${formatTime((dur - pos).coerceAtLeast(0L))}", color = Color.Gray, fontSize = 11.sp) }
+                  Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                      IconButton(onClick = onToggleShuffle) { Icon(Icons.Default.Shuffle, null, tint = if (isShuffle) Color(0xFFFF1744) else Color.Gray) }
