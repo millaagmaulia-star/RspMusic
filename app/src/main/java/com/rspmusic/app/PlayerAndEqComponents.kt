@@ -21,9 +21,37 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+
+@OptIn(UnstableApi::class)
+fun loadStreamIntoPlayer(exoPlayer: ExoPlayer, stream: StreamResult, audioOnly: Boolean, seekPos: Long = 0L) {
+    val dataSourceFactory = DefaultHttpDataSource.Factory()
+        .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+        .setAllowCrossProtocolRedirects(true)
+
+    if (audioOnly) {
+        val url = stream.audioUrl ?: stream.fallbackMuxedUrl ?: return
+        val source = ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(MediaItem.fromUri(url))
+        exoPlayer.setMediaSource(source)
+    } else if (stream.videoOnlyUrl != null && stream.audioUrl != null) {
+        val videoSource = ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(MediaItem.fromUri(stream.videoOnlyUrl))
+        val audioSource = ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(MediaItem.fromUri(stream.audioUrl))
+        exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
+    } else {
+        val url = stream.fallbackMuxedUrl ?: stream.audioUrl ?: return
+        val source = ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(MediaItem.fromUri(url))
+        exoPlayer.setMediaSource(source)
+    }
+
+    if (seekPos > 0L) exoPlayer.seekTo(seekPos)
+    exoPlayer.prepare()
+    exoPlayer.play()
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -38,36 +66,19 @@ fun ExpandedPlayerOverlay(
     onOpenEq: () -> Unit
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF09090B))
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(16.dp)
+        modifier = Modifier.fillMaxSize().background(Color(0xFF09090B)).statusBarsPadding().navigationBarsPadding().padding(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onMinimize) {
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Minimize", tint = Color.White, modifier = Modifier.size(32.dp))
             }
-            Row(
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF18181B)).padding(4.dp)
-            ) {
+            Row(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF18181B)).padding(4.dp)) {
                 FilterChip(
                     selected = !isAudioOnly,
                     onClick = {
-                        if (isAudioOnly) {
+                        if (isAudioOnly && stream != null) {
                             onToggleAudioMode(false)
-                            val pos = exoPlayer.currentPosition
-                            stream?.videoUrl?.let { url ->
-                                exoPlayer.setMediaItem(MediaItem.fromUri(url))
-                                exoPlayer.seekTo(pos)
-                                exoPlayer.prepare()
-                                exoPlayer.play()
-                            }
+                            loadStreamIntoPlayer(exoPlayer, stream, false, exoPlayer.currentPosition)
                         }
                     },
                     label = { Text("Video") },
@@ -77,15 +88,9 @@ fun ExpandedPlayerOverlay(
                 FilterChip(
                     selected = isAudioOnly,
                     onClick = {
-                        if (!isAudioOnly) {
+                        if (!isAudioOnly && stream != null) {
                             onToggleAudioMode(true)
-                            val pos = exoPlayer.currentPosition
-                            stream?.audioUrl?.let { url ->
-                                exoPlayer.setMediaItem(MediaItem.fromUri(url))
-                                exoPlayer.seekTo(pos)
-                                exoPlayer.prepare()
-                                exoPlayer.play()
-                            }
+                            loadStreamIntoPlayer(exoPlayer, stream, true, exoPlayer.currentPosition)
                         }
                     },
                     label = { Text("Audio Only") },
@@ -97,13 +102,11 @@ fun ExpandedPlayerOverlay(
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Box(
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Color.Black),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
             if (!isAudioOnly) {
                 AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = true } },
+                    factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = true; keepScreenOn = true } },
+                    update = { view -> view.player = exoPlayer },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -118,22 +121,14 @@ fun ExpandedPlayerOverlay(
         Text(text = video.uploader, color = Color.Gray, fontSize = 14.sp)
         Spacer(modifier = Modifier.weight(1f))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { exoPlayer.seekBack() }) {
-                Icon(Icons.Default.Replay10, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
-            }
+            IconButton(onClick = { exoPlayer.seekBack() }) { Icon(Icons.Default.Replay10, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) }
             Spacer(Modifier.width(24.dp))
             FloatingActionButton(
                 onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                containerColor = Color(0xFFFF1744),
-                contentColor = Color.White,
-                modifier = Modifier.size(64.dp)
-            ) {
-                Icon(imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(36.dp))
-            }
+                containerColor = Color(0xFFFF1744), contentColor = Color.White, modifier = Modifier.size(64.dp)
+            ) { Icon(imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(36.dp)) }
             Spacer(Modifier.width(24.dp))
-            IconButton(onClick = { exoPlayer.seekForward() }) {
-                Icon(Icons.Default.Forward10, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
-            }
+            IconButton(onClick = { exoPlayer.seekForward() }) { Icon(Icons.Default.Forward10, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) }
         }
         Spacer(modifier = Modifier.height(24.dp))
     }
@@ -141,12 +136,7 @@ fun ExpandedPlayerOverlay(
 
 @Composable
 fun MiniPlayerBar(
-    video: VideoItem,
-    isAudioOnly: Boolean,
-    isPlaying: Boolean,
-    onExpand: () -> Unit,
-    onTogglePlay: () -> Unit,
-    modifier: Modifier = Modifier
+    video: VideoItem, isAudioOnly: Boolean, isPlaying: Boolean, onExpand: () -> Unit, onTogglePlay: () -> Unit, modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF18181B)).clickable { onExpand() }.padding(8.dp),
@@ -158,8 +148,6 @@ fun MiniPlayerBar(
             Text(text = video.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = if (isAudioOnly) "Audio Only • Aktif" else "Video Mode • Aktif", color = Color(0xFFFF1744), fontSize = 11.sp)
         }
-        IconButton(onClick = onTogglePlay) {
-            Icon(imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
-        }
+        IconButton(onClick = onTogglePlay) { Icon(imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = Color.White) }
     }
 }
