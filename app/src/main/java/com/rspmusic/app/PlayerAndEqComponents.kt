@@ -1,5 +1,6 @@
 package com.rspmusic.app
 
+import android.view.LayoutInflater
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,14 +26,17 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 
 @OptIn(UnstableApi::class)
 fun loadStreamIntoPlayer(exoPlayer: ExoPlayer, stream: StreamResult, audioOnly: Boolean, seekPos: Long = 0L) {
     val dataSourceFactory = DefaultHttpDataSource.Factory()
-        .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+        .setUserAgent("com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip")
         .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(15000)
+        .setReadTimeoutMs(15000)
 
     if (audioOnly) {
         val url = stream.audioUrl ?: stream.fallbackMuxedUrl ?: return
@@ -50,6 +54,7 @@ fun loadStreamIntoPlayer(exoPlayer: ExoPlayer, stream: StreamResult, audioOnly: 
 
     if (seekPos > 0L) exoPlayer.seekTo(seekPos)
     exoPlayer.prepare()
+    exoPlayer.playWhenReady = true
     exoPlayer.play()
 }
 
@@ -105,7 +110,14 @@ fun ExpandedPlayerOverlay(
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
             if (!isAudioOnly) {
                 AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = true; keepScreenOn = true } },
+                    factory = { ctx ->
+                        val view = LayoutInflater.from(ctx).inflate(R.layout.texture_player_view, null) as PlayerView
+                        view.player = exoPlayer
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        view.useController = true
+                        view.keepScreenOn = true
+                        view
+                    },
                     update = { view -> view.player = exoPlayer },
                     modifier = Modifier.fillMaxSize()
                 )
