@@ -22,8 +22,9 @@ data class VideoItem(
 )
 
 data class StreamResult(
-    val videoUrl: String?,
-    val audioUrl: String?
+    val videoOnlyUrl: String?,
+    val audioUrl: String?,
+    val fallbackMuxedUrl: String?
 )
 
 class OkHttpDownloader : Downloader() {
@@ -44,7 +45,7 @@ class OkHttpDownloader : Downloader() {
         }
         requestBuilder.addHeader(
             "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         )
 
         if (httpMethod == "POST") {
@@ -102,11 +103,18 @@ object YouTubeHelper {
     suspend fun getStreams(videoUrl: String): StreamResult = withContext(Dispatchers.IO) {
         init()
         val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
-        val combinedVideo = info.videoStreams.maxByOrNull { it.resolution?.replace("p", "")?.toIntOrNull() ?: 0 }?.content
+        val bestVideoOnly = info.videoOnlyStreams
+            .filter { it.format?.name?.contains("MP4", ignoreCase = true) == true }
+            .maxByOrNull { it.resolution?.replace("p", "")?.toIntOrNull() ?: 0 }?.content
+            ?: info.videoOnlyStreams.firstOrNull()?.content
+
         val bestAudio = info.audioStreams.maxByOrNull { it.averageBitrate }?.content
+        val muxedVideo = info.videoStreams.maxByOrNull { it.resolution?.replace("p", "")?.toIntOrNull() ?: 0 }?.content
+
         StreamResult(
-            videoUrl = combinedVideo ?: bestAudio,
-            audioUrl = bestAudio ?: combinedVideo
+            videoOnlyUrl = bestVideoOnly,
+            audioUrl = bestAudio ?: muxedVideo,
+            fallbackMuxedUrl = muxedVideo
         )
     }
 }
