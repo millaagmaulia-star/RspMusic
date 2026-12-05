@@ -10,16 +10,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate Valid AndroidManifest.xml
+      - name: Generate App Icon & AndroidManifest
         run: |
-          mkdir -p app/src/main
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
           python3 -c '
+          from PIL import Image, ImageDraw
+          img = Image.new("RGBA", (512, 512), (9, 9, 11, 255))
+          d = ImageDraw.Draw(img)
+          d.rounded_rectangle([24, 24, 488, 488], radius=110, outline=(255, 23, 68, 255), width=22)
+          d.polygon([(205, 155), (205, 357), (365, 256)], fill=(255, 23, 68, 255))
+          img.save("app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+
           ns = "http" + "://schemas." + "android." + "com/apk/res/android"
           xml = f"""<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="{ns}">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
                   android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
                   android:label="RSPmusic"
                   android:supportsRtl="true"
                   android:theme="@android:style/Theme.Material.NoActionBar">
@@ -56,5 +64,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: RSPmusic-v1-basic
+          name: RSPmusic-v3-fixed
           path: app/build/outputs/apk/debug/*.apk
