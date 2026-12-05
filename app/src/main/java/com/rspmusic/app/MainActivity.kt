@@ -88,13 +88,11 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
-    // State UI & Neon
     var isNeonOn by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     var videoList by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
 
-    // State Pemutar
     var currentVideo by remember { mutableStateOf<VideoItem?>(null) }
     var currentStream by remember { mutableStateOf<StreamResult?>(null) }
     var isAudioOnly by remember { mutableStateOf(false) }
@@ -102,7 +100,6 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
     var isPlaying by remember { mutableStateOf(false) }
     var showEqDialog by remember { mutableStateOf(false) }
 
-    // ExoPlayer Instance
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build().apply {
             addListener(object : Player.Listener {
@@ -114,7 +111,6 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
         }
     }
 
-    // Audio FX (Equalizer & BassBoost Subwoofer)
     var equalizer by remember { mutableStateOf<Equalizer?>(null) }
     var bassBoost by remember { mutableStateOf<BassBoost?>(null) }
     var bandLevels by remember { mutableStateOf(listOf(0f, 0f, 0f, 0f, 0f)) }
@@ -140,7 +136,6 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
         }
     }
 
-    // Fungsi Memutar Video/Audio
     fun playSelectedVideo(video: VideoItem, audioMode: Boolean) {
         scope.launch {
             isLoading = true
@@ -167,7 +162,6 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
         }
     }
 
-    // Muat lagu populer saat pertama dibuka
     LaunchedEffect(Unit) {
         isLoading = true
         try {
@@ -188,7 +182,6 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
-            // HEADER: Logo RSPmusic + Tombol EQ + Sakelar Neon ON/OFF
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -229,7 +222,6 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
                 }
             }
 
-            // KOLOM PENCARIAN YOUTUBE
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -253,3 +245,8 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
                     focusedContainerColor = Color(0xFF141417),
                     unfocusedContainerColor = Color(0xFF141417)
                 ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    focusManager.clearFocus()
+                    if (searchQuery.isNotBlank()) {
+                        scope.launch {
