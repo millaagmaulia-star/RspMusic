@@ -10,24 +10,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate App Icon & AndroidManifest
+      - name: Generate Vector Icon & AndroidManifest
         run: |
-          mkdir -p app/src/main/res/mipmap-xxxhdpi
+          mkdir -p app/src/main/res/drawable
           python3 -c '
-          from PIL import Image, ImageDraw
-          img = Image.new("RGBA", (512, 512), (9, 9, 11, 255))
-          d = ImageDraw.Draw(img)
-          d.rounded_rectangle([24, 24, 488, 488], radius=110, outline=(255, 23, 68, 255), width=22)
-          d.polygon([(205, 155), (205, 357), (365, 256)], fill=(255, 23, 68, 255))
-          img.save("app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
-
           ns = "http" + "://schemas." + "android." + "com/apk/res/android"
-          xml = f"""<?xml version="1.0" encoding="utf-8"?>
+          icon_xml = f"""<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="{ns}"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:fillColor="#09090B" android:pathData="M0,0h108v108h-108z"/>
+              <path android:strokeColor="#FF1744" android:strokeWidth="4" android:fillColor="#00000000"
+                  android:pathData="M22,10 L86,10 A12,12 0 0 1 98,22 L98,86 A12,12 0 0 1 86,98 L22,98 A12,12 0 0 1 10,86 L10,22 A12,12 0 0 1 22,10 Z"/>
+              <path android:fillColor="#FF1744" android:pathData="M43,34 L43,74 L75,54 Z"/>
+          </vector>"""
+          with open("app/src/main/res/drawable/ic_rsp_logo.xml", "w") as f:
+              f.write(icon_xml)
+
+          manifest_xml = f"""<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="{ns}">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
                   android:allowBackup="true"
-                  android:icon="@mipmap/ic_launcher"
+                  android:icon="@drawable/ic_rsp_logo"
+                  android:roundIcon="@drawable/ic_rsp_logo"
                   android:label="RSPmusic"
                   android:supportsRtl="true"
                   android:theme="@android:style/Theme.Material.NoActionBar">
@@ -44,7 +52,7 @@ jobs:
               </application>
           </manifest>"""
           with open("app/src/main/AndroidManifest.xml", "w") as f:
-              f.write(xml)
+              f.write(manifest_xml)
           '
 
       - name: Set up JDK 17
@@ -64,5 +72,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: RSPmusic-v3-fixed
+          name: RSPmusic-v4-hd
           path: app/build/outputs/apk/debug/*.apk
