@@ -1,49 +1,35 @@
 package com.rspmusic.app
 
 import android.app.PictureInPictureParams
-import android.media.audiofx.BassBoost
-import android.media.audiofx.Equalizer
-import android.os.Build
-import android.os.Bundle
+import android.media.audiofx.*
+import android.os.*
 import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
+import androidx.compose.ui.unit.*
+import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -79,16 +65,10 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
     var showEqDialog by remember { mutableStateOf(false) }
 
     val exoPlayer = remember {
-        val renderersFactory = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
-        ExoPlayer.Builder(context, renderersFactory).build().apply {
+        ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true)).build().apply {
             addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) {
-                    isPlaying = playing
-                    onPlaybackStateChanged(playing && !isAudioOnly)
-                }
-                override fun onPlayerError(error: PlaybackException) {
-                    Toast.makeText(context, "Player Error: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
-                }
+                override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; onPlaybackStateChanged(playing && !isAudioOnly) }
+                override fun onPlayerError(error: PlaybackException) { Toast.makeText(context, "Player Error: ${error.errorCodeName}", Toast.LENGTH_LONG).show() }
             })
         }
     }
@@ -123,8 +103,7 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
                 Text(buildAnnotatedString { withStyle(SpanStyle(color = Color(0xFFFF1744), fontWeight = FontWeight.ExtraBold)) { append("RSP") }; withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Light)) { append("music") } }, fontSize = 24.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showEqDialog = true }) { Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = Color(0xFFFF1744)) }
-                    Text("Neon", color = Color.Gray, fontSize = 12.sp)
-                    Spacer(Modifier.width(4.dp))
+                    Text("Neon", color = Color.Gray, fontSize = 12.sp); Spacer(Modifier.width(4.dp))
                     Switch(checked = isNeonOn, onCheckedChange = { isNeonOn = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFFFF1744)))
                 }
             }
@@ -157,3 +136,7 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
         val active = currentVideo
         if (active != null && isPlayerExpanded) ExpandedPlayerOverlay(active, currentStream, exoPlayer, isAudioOnly, isPlaying, { isAudioOnly = it }, { isPlayerExpanded = false }, { showEqDialog = true })
         if (active != null && !isPlayerExpanded) MiniPlayerBar(active, isAudioOnly, isPlaying, { isPlayerExpanded = true }, { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }, Modifier.align(Alignment.BottomCenter))
+        if (showEqDialog) EqualizerDialog(equalizer, bassBoost, bandLevels, bassStrength, { bassStrength = it }, { idx, v -> val u = bandLevels.toMutableList(); u[idx] = v; bandLevels = u }, { b, bands -> bassStrength = b; bandLevels = bands }, { showEqDialog = false })
+        if (isNeonOn) NeonFlexBorder()
+    }
+}
