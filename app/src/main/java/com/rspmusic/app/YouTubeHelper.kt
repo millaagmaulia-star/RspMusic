@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -103,18 +104,31 @@ object YouTubeHelper {
     suspend fun getStreams(videoUrl: String): StreamResult = withContext(Dispatchers.IO) {
         init()
         val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
-        val bestVideoOnly = info.videoOnlyStreams
-            .filter { it.format?.name?.contains("MP4", ignoreCase = true) == true }
-            .maxByOrNull { it.resolution?.replace("p", "")?.toIntOrNull() ?: 0 }?.content
-            ?: info.videoOnlyStreams.firstOrNull()?.content
 
-        val bestAudio = info.audioStreams.maxByOrNull { it.averageBitrate }?.content
-        val muxedVideo = info.videoStreams.maxByOrNull { it.resolution?.replace("p", "")?.toIntOrNull() ?: 0 }?.content
+        // 1. Prioritaskan stream MP4 standar (H.264) yang pasti didukung hardware decoder HP
+        val muxedMp4 = info.videoStreams
+            .filter { it.format == MediaFormat.MPEG_4 }
+            .maxByOrNull { it.resolution?.replace("p", "")?.toIntOrNull() ?: 0 }?.content
+            ?: info.videoStreams.firstOrNull()?.content
+
+        // 2. Cadangan video-only MP4 maksimal 720p (menghindari codec AV1 1080p60/4K penyebab DECODER_INIT_FAILED)
+        val safeVideoOnly = info.videoOnlyStreams
+            .filter {
+                val res = it.resolution?.replace("p", "")?.replace("60", "")?.toIntOrNull() ?: 9999
+                it.format == MediaFormat.MPEG_4 && res <= 720
+            }
+            .maxByOrNull { it.resolution?.replace("p", "")?.replace("60", "")?.toIntOrNull() ?: 0 }?.content
+
+        // 3. Audio M4A terbaik untuk mode Audio-Only
+        val bestAudio = info.audioStreams
+            .filter { it.format == MediaFormat.M4A }
+            .maxByOrNull { it.averageBitrate }?.content
+            ?: info.audioStreams.maxByOrNull { it.averageBitrate }?.content
 
         StreamResult(
-            videoOnlyUrl = bestVideoOnly,
-            audioUrl = bestAudio ?: muxedVideo,
-            fallbackMuxedUrl = muxedVideo
+            videoOnlyUrl = if (muxedMp4 != null) null else safeVideoOnly,
+            audioUrl = bestAudio ?: muxedMp4,
+            fallbackMuxedUrl = muxedMp4
         )
     }
 }
