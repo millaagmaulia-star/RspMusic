@@ -10,11 +10,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate Vector Icon & AndroidManifest
+      - name: Generate TexturePlayerView, Icon & Manifest
         run: |
           mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/layout
           python3 -c '
           ns = "http" + "://schemas." + "android." + "com/apk/res/android"
+          app_ns = "http" + "://schemas." + "android." + "com/apk/res-auto"
+
+          player_xml = f"""<?xml version="1.0" encoding="utf-8"?>
+          <androidx.media3.ui.PlayerView xmlns:android="{ns}"
+              xmlns:app="{app_ns}"
+              android:id="@+id/player_view"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              app:surface_type="texture_view" />"""
+          with open("app/src/main/res/layout/texture_player_view.xml", "w") as f:
+              f.write(player_xml)
+
           icon_xml = f"""<?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="{ns}"
               android:width="108dp"
@@ -72,5 +85,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: RSPmusic-v4-hd
+          name: RSPmusic-v5-texture
           path: app/build/outputs/apk/debug/*.apk
