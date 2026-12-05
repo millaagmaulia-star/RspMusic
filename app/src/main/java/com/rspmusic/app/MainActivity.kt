@@ -9,6 +9,7 @@ import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -40,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
     val context = LocalContext.current
@@ -75,7 +79,8 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
     var showEqDialog by remember { mutableStateOf(false) }
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
+        val renderersFactory = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderersFactory).build().apply {
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
@@ -152,7 +157,3 @@ fun RSPmusicMainScreen(onPlaybackStateChanged: (Boolean) -> Unit) {
         val active = currentVideo
         if (active != null && isPlayerExpanded) ExpandedPlayerOverlay(active, currentStream, exoPlayer, isAudioOnly, isPlaying, { isAudioOnly = it }, { isPlayerExpanded = false }, { showEqDialog = true })
         if (active != null && !isPlayerExpanded) MiniPlayerBar(active, isAudioOnly, isPlaying, { isPlayerExpanded = true }, { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }, Modifier.align(Alignment.BottomCenter))
-        if (showEqDialog) EqualizerDialog(equalizer, bassBoost, bandLevels, bassStrength, { bassStrength = it }, { idx, v -> val u = bandLevels.toMutableList(); u[idx] = v; bandLevels = u }, { b, bands -> bassStrength = b; bandLevels = bands }, { showEqDialog = false })
-        if (isNeonOn) NeonFlexBorder()
-    }
-}
